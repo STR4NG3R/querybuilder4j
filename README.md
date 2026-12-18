@@ -74,7 +74,7 @@ Step 2. Add the dependency
 <dependency>
     <groupId>com.github.STR4NG3R</groupId>
     <artifactId>querybuilder4j</artifactId>
-    <version>1.3.0</version>
+    <version>1.4.0</version>
 </dependency>
 ```
 
@@ -85,7 +85,7 @@ Every builder (`Selector`, `Insert`, `Update`, `Delete`) produces a `SqlParamete
 * `getSql()` — the generated SQL string with `?` placeholders.
 * `getListParameters()` — the parameter values in the exact order they appear in the SQL.
 
-Parameters are bound with named tokens (`:name`) inside your criteria, and the value is supplied through a lambda (`Consumer`) so you never concatenate user input into the SQL.
+Parameters are bound with named tokens (`:name`) inside your criteria, and the value is supplied through a lambda (`Consumer`) so you never concatenate user input into the SQL. A criteria with a single parameter can pass it directly (`where("id = :id", "id", 1)`), and one without parameters needs nothing else (`where("deletedAt IS NULL")`).
 
 <a name="block2"></a>
 ## 2. SELECT statement [↑](#index_block)
@@ -137,6 +137,20 @@ System.out.println(r.getSql());          // SELECT * FROM usuarios WHERE activo 
 System.out.println(r.getListParameters()); // [true, admin]
 ```
 
+For a single parameter, pass its name and value instead of the lambda; for a criteria without parameters, pass only the criteria. Both build the same SQL and parameters as the lambda form:
+```java
+SqlParameter r = new Selector()
+        .select("usuarios")
+        .where("activo = :activo", "activo", true)
+        .andWhere("rol = :rol", "rol", "admin")
+        .andWhere("borrado IS NULL")
+        .getSqlAndParameters();
+
+System.out.println(r.getSql());          // SELECT * FROM usuarios WHERE activo = ? AND rol = ? AND borrado IS NULL
+System.out.println(r.getListParameters()); // [true, admin]
+```
+Use the lambda when a criteria has more than one parameter. The same overloads exist for `having` / `andHaving`, and `where` / `andWhere` also work on `Update` and `Delete`.
+
 <a name="block2.4"></a>
 ### 2.4. WHERE IN with a collection [↑](#index_block)
 When a bound value is a `Collection`, the builder expands one `?` per element.
@@ -158,7 +172,7 @@ System.out.println(r.getListParameters()); // [1, 2, 3]
 SqlParameter r = new Selector()
         .select("ventas", "categoria", "COUNT(*) cnt")
         .groupBy("categoria")
-        .having("COUNT(*) > :min", p -> p.put("min", 5))
+        .having("COUNT(*) > :min", "min", 5)
         .getSqlAndParameters();
 // SELECT categoria, COUNT(*) cnt FROM ventas GROUP BY categoria HAVING COUNT(*) > ?
 ```
@@ -606,7 +620,9 @@ Quick reference of the public builder API and the guards enforced when building.
 | Method | Description |
 |--------|-------------|
 | `where(criteria, lambda)` | First filter; resets any previous `WHERE`. |
+| `where(criteria, name, value)` / `where(criteria)` | Same, with one parameter / with none. |
 | `andWhere(criteria, lambda)` | Appends a filter with `AND`. |
+| `andWhere(criteria, name, value)` / `andWhere(criteria)` | Same, with one parameter / with none. |
 | `join(Join, table, on)` | `INNER` / `LEFT` / `RIGHT` join. |
 | `crossJoin(table)` | `CROSS JOIN` (no `ON`). |
 | `addFrom(table)` | Adds another base table (comma-separated `FROM`). |
@@ -616,7 +632,7 @@ Quick reference of the public builder API and the guards enforced when building.
 
 **`Selector` only:** `select(table, fields...)`, `addSelect(fields...)`,
 `orderBy(col, Order)` / `orderBy(col, descending)` (accumulates), `groupBy(cols)`,
-`having(criteria, lambda)`, `andHaving(criteria, lambda)`,
+`having(criteria, lambda)`, `andHaving(criteria, lambda)` (also `(criteria, name, value)` and `(criteria)`),
 `getCount(sql)`, `setPagination(sqlParameter, pagination)`.
 
 **`Insert`:** `setTable(t)` / `new Insert(t)`, `setColumns(cols...)`,

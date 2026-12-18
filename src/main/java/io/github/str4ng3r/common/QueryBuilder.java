@@ -117,6 +117,52 @@ abstract class QueryBuilder<T> {
     }
 
     /**
+     * Same as {@link #where(String, Consumer)} for a criteria with one named parameter:
+     * {@code where("id = :id", "id", 1)}.
+     *
+     * @param criteria filter with a {@code :name} placeholder
+     * @param name     parameter name, without the colon
+     * @param value    value bound to it (a {@code Collection} expands to one placeholder per element)
+     * @return same object as pipe
+     */
+    public T where(String criteria, String name, Object value) {
+        return where(criteria, parameters -> parameters.put(name, value));
+    }
+
+    /**
+     * Same as {@link #where(String, Consumer)} for a criteria without parameters:
+     * {@code where("deletedAt IS NULL")}.
+     *
+     * @param criteria filter
+     * @return same object as pipe
+     */
+    public T where(String criteria) {
+        return where(criteria, (Consumer<HashMap<String, Object>>) null);
+    }
+
+    /**
+     * Same as {@link #andWhere(String, Consumer)} for a criteria with one named parameter.
+     *
+     * @param criteria filter with a {@code :name} placeholder
+     * @param name     parameter name, without the colon
+     * @param value    value bound to it
+     * @return same object as pipe
+     */
+    public T andWhere(String criteria, String name, Object value) {
+        return andWhere(criteria, parameters -> parameters.put(name, value));
+    }
+
+    /**
+     * Same as {@link #andWhere(String, Consumer)} for a criteria without parameters.
+     *
+     * @param criteria filter
+     * @return same object as pipe
+     */
+    public T andWhere(String criteria) {
+        return andWhere(criteria, (Consumer<HashMap<String, Object>>) null);
+    }
+
+    /**
      * Set valid SQL Synthax to generate SQL according to different types of
      * databases
      *

@@ -40,6 +40,8 @@ public class PostgresTest {
 
     @Before
     public void setup() throws IOException, SQLException {
+        // Docker Engine 25+ rejects the old API version that Testcontainers 1.19 asks for by default.
+        System.setProperty("api.version", "1.44");
 
         postgresContainer = new PostgreSQLContainer("postgres:17-alpine")
                 .withDatabaseName("integration-tests-db")

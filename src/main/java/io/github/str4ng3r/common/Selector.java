@@ -188,6 +188,26 @@ public class Selector extends QueryBuilder<Selector> {
         return this;
     }
 
+    /** Same as {@link #having(String, Consumer)} for a criteria with one named parameter. */
+    public Selector having(String criteria, String name, Object value) {
+        return having(criteria, parameters -> parameters.put(name, value));
+    }
+
+    /** Same as {@link #having(String, Consumer)} for a criteria without parameters. */
+    public Selector having(String criteria) {
+        return having(criteria, (Consumer<HashMap<String, Object>>) null);
+    }
+
+    /** Same as {@link #andHaving(String, Consumer)} for a criteria with one named parameter. */
+    public Selector andHaving(String criteria, String name, Object value) {
+        return andHaving(criteria, parameters -> parameters.put(name, value));
+    }
+
+    /** Same as {@link #andHaving(String, Consumer)} for a criteria without parameters. */
+    public Selector andHaving(String criteria) {
+        return andHaving(criteria, (Consumer<HashMap<String, Object>>) null);
+    }
+
     /**
      * Columns of the ORDER BY clause, in declaration order. Cursor pagination
      * uses them as the sort key.
