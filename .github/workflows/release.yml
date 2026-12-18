@@ -1,0 +1,108 @@
+name: Release jar
+
+# Publishes a GitHub Release with the jar when a new version appears:
+#   * push to master: if the version in pom.xml has no tag yet, it creates the tag and the release;
+#   * push of a tag like 1.4.0: builds that tag and creates (or updates) its release.
+# The notes of the release are the section of that version in CHANGELOG.md (generated notes if it has none).
+# To release, add the section to CHANGELOG.md, bump <version> in pom.xml and merge to master.
+# A version that is already tagged is not built again, but its release notes are kept in sync with CHANGELOG.md.
+# JitPack builds the same tag on first request, so the new version is also available from it.
+on:
+  push:
+    branches: [master]
+    tags: ['[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # needs the existing tags
+
+      # Java 8: the compile target of the library and the JDK JitPack uses for it.
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 8
+          cache: maven
+
+      - name: Work out the version
+        id: version
+        run: |
+          VERSION=$(mvn -q -ntp -DforceStdout help:evaluate -Dexpression=project.version)
+          ARTIFACT=$(mvn -q -ntp -DforceStdout help:evaluate -Dexpression=project.build.finalName)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "artifact=$ARTIFACT" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            if [ "$GITHUB_REF_NAME" != "$VERSION" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match the pom.xml version $VERSION"
+              exit 1
+            fi
+          elif git rev-parse -q --verify "refs/tags/$VERSION" > /dev/null; then
+            echo "Version $VERSION is already tagged. Bump <version> in pom.xml to publish a new release."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Notes from CHANGELOG.md
+        id: notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          touch release-notes.md
+          if [ -f CHANGELOG.md ]; then
+            awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 {found=1; next} found && index($0, "## [") == 1 {exit} found {print}' \
+              CHANGELOG.md | sed '/./,$!d' > release-notes.md
+          fi
+          if grep -q '[^[:space:]]' release-notes.md; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "CHANGELOG.md has no section for $VERSION"
+          fi
+
+      # The PostgreSQL test uses Testcontainers, which the runner provides through Docker.
+      # The GPG signature is only needed for Maven Central, not for a GitHub Release.
+      - name: Build and test
+        if: steps.version.outputs.skip != 'true'
+        run: mvn -B -ntp -Dgpg.skip=true verify
+
+      - name: Create the tag and the release
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          ARTIFACT: ${{ steps.version.outputs.artifact }}
+        run: |
+          FILES=("target/$ARTIFACT.jar" "target/$ARTIFACT-sources.jar" "target/$ARTIFACT-javadoc.jar")
+          ls -l "${FILES[@]}"
+          NOTES=(--generate-notes)
+          if [ "${{ steps.notes.outputs.found }}" = "true" ]; then NOTES=(--notes-file release-notes.md); fi
+          if gh release view "$VERSION" > /dev/null 2>&1; then
+            gh release upload "$VERSION" "${FILES[@]}" --clobber
+            if [ "${{ steps.notes.outputs.found }}" = "true" ]; then gh release edit "$VERSION" --notes-file release-notes.md; fi
+          else
+            gh release create "$VERSION" "${FILES[@]}" \
+              --target "$GITHUB_SHA" --title "$VERSION" "${NOTES[@]}"
+          fi
+
+      - name: Keep the notes of the current release in sync
+        if: steps.version.outputs.skip == 'true' && steps.notes.outputs.found == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "$VERSION" > /dev/null 2>&1; then
+            gh release edit "$VERSION" --notes-file release-notes.md
+          else
+            echo "Tag $VERSION has no GitHub Release, nothing to update"
+          fi
